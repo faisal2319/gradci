@@ -635,21 +635,28 @@ def _synthesize_one(
         case_idx=task_spec["idx"],
     )
     last_err = ""
+    is_reasoning_model = any(k in model.lower() for k in ("gpt-6", "gpt-5", "o1", "o3", "o4", "claude-haiku-5", "claude-sonnet-5", "claude-opus-5"))
     for attempt in range(max_attempts):
         try:
-            resp = client.chat.completions.create(
-                model=model,
-                temperature=0.85,
-                max_tokens=1600,
-                messages=[
+            kwargs: Dict[str, Any] = {
+                "model": model,
+                "max_tokens": 6000,
+                "response_format": {"type": "json_object"},
+                "messages": [
                     {"role": "system", "content": SYNTH_SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
                 ],
-            )
+            }
+            if is_reasoning_model:
+                kwargs["extra_body"] = {"reasoning": {"effort": "low"}}
+            else:
+                kwargs["temperature"] = 0.85
+
+            resp = client.chat.completions.create(**kwargs)
             raw = resp.choices[0].message.content or ""
             m = re.search(r"\{.*\}", raw, flags=re.DOTALL)
             if not m:
-                last_err = "no JSON object in response"
+                last_err = f"no JSON object in response (finish_reason={resp.choices[0].finish_reason}, len={len(raw)})"
                 continue
             bp = json.loads(m.group(0))
             ok, reason = validate_blueprint(bp)

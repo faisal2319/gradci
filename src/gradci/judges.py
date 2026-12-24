@@ -19,6 +19,11 @@ OPENROUTER_DEFAULT_HEADERS: Dict[str, str] = {
 }
 
 
+def _is_reasoning_model(model: str) -> bool:
+    low = model.lower()
+    return any(k in low for k in ("gpt-6", "gpt-5", "o1", "o3", "o4", "claude-haiku-5", "claude-sonnet-5", "claude-opus-5"))
+
+
 def _resolve_headers(base_url: Optional[str], extra_headers: Optional[Dict[str, str]] = None) -> Optional[Dict[str, str]]:
     headers: Dict[str, str] = {}
     if base_url and "openrouter.ai" in base_url:
@@ -212,15 +217,20 @@ class OpenAICompatibleTaskAgent(BaseTaskAgent):
         )
 
         def _call():
-            return self.client.chat.completions.create(
-                model=self.model,
-                temperature=self.temperature,
-                max_tokens=32,
-                messages=[
+            kwargs = {
+                "model": self.model,
+                "max_tokens": 512,
+                "response_format": {"type": "json_object"},
+                "messages": [
                     {"role": "system", "content": TASK_AGENT_SYSTEM_PROMPT},
                     {"role": "user", "content": user_msg},
                 ],
-            )
+            }
+            if _is_reasoning_model(self.model):
+                kwargs["extra_body"] = {"reasoning": {"effort": "none"}}
+            else:
+                kwargs["temperature"] = self.temperature
+            return self.client.chat.completions.create(**kwargs)
 
         resp = _retry_with_backoff(_call)
         raw = resp.choices[0].message.content or ""
@@ -310,7 +320,7 @@ class OpenAICompatibleJudge(BaseJudge):
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         temperature: float = 0.0,
-        max_tokens: int = 256,
+        max_tokens: int = 1024,
         default_headers: Optional[Dict[str, str]] = None,
     ) -> None:
         if not api_key and (not base_url or "openrouter.ai" in base_url):
@@ -333,15 +343,20 @@ class OpenAICompatibleJudge(BaseJudge):
         user_prompt = format_judge_user_prompt(req)
 
         def _call():
-            return self.client.chat.completions.create(
-                model=self.model,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-                messages=[
+            kwargs = {
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "response_format": {"type": "json_object"},
+                "messages": [
                     {"role": "system", "content": sys_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-            )
+            }
+            if _is_reasoning_model(self.model):
+                kwargs["extra_body"] = {"reasoning": {"effort": "low"}}
+            else:
+                kwargs["temperature"] = self.temperature
+            return self.client.chat.completions.create(**kwargs)
 
         t0 = time.perf_counter()
         resp = _retry_with_backoff(_call)
