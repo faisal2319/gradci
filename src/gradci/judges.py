@@ -8,7 +8,7 @@ import random
 import re
 import time
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from gradci.schema import DisclosureLevel, JudgeDecision, JudgeRequest, WorkflowCase
 
@@ -417,12 +417,12 @@ class AnthropicJudge(BaseJudge):
 
 
 class LocalHFJudge(BaseJudge):
-    """Direct HuggingFace Transformers + optional LoRA adapter inference on Vast.ai GPU."""
+    """Direct HuggingFace Transformers + optional single or chained LoRA adapters on Vast.ai GPU."""
 
     def __init__(
         self,
         base_model: str,
-        adapter_path: Optional[str] = None,
+        adapter_path: Optional[Union[str, List[str]]] = None,
         max_new_tokens: int = 220,
         dtype: str = "bfloat16",
     ) -> None:
@@ -440,8 +440,10 @@ class LocalHFJudge(BaseJudge):
             device_map="auto",
         )
         if adapter_path:
-            model = PeftModel.from_pretrained(model, adapter_path)
-            model = model.merge_and_unload()  # faster inference, zero PEFT wrapper overhead
+            adapter_list = [adapter_path] if isinstance(adapter_path, str) else list(adapter_path)
+            for apath in adapter_list:
+                model = PeftModel.from_pretrained(model, apath)
+                model = model.merge_and_unload()  # faster inference, zero PEFT wrapper overhead
         self.model = model.eval()
         self.max_new_tokens = max_new_tokens
 

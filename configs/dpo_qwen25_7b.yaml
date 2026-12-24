@@ -11,18 +11,19 @@ lora:
   target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 dpo:
-  beta: 0.1
-  num_train_epochs: 2
-  per_device_train_batch_size: 2
-  per_device_eval_batch_size: 2
-  gradient_accumulation_steps: 8
-  learning_rate: 3.0e-5
+  beta: 0.2
+  num_train_epochs: 1
+  per_device_train_batch_size: 4
+  per_device_eval_batch_size: 4
+  gradient_accumulation_steps: 4
+  learning_rate: 5.0e-6
   warmup_ratio: 0.1
   lr_scheduler_type: cosine
   max_length: 1536
   max_prompt_length: 1152
   bf16: true
   gradient_checkpointing: true
+  save_merged: false
   logging_steps: 10
   save_strategy: epoch
   seed: 42

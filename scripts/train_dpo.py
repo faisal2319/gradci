@@ -131,15 +131,20 @@ def main() -> None:
     trainer = DPOTrainer(**_filter_kwargs(DPOTrainer, trainer_kwargs))
     trainer.train()
 
-    # Save BOTH the final merged model (ready for LocalHFJudge / vLLM / HF Hub!) and DPO adapter
+    # Save compact DPO adapter (~165 MB) — LocalHFJudge chains base + sft + dpo in memory (zero 15 GB disk spike!).
+    # Set `save_merged: true` in config only if you have >20 GB free disk and want a standalone merged dir.
     out_dir = Path(cfg["output_dir"])
     adapter_dir = out_dir / "dpo_adapter"
     trainer.save_model(str(adapter_dir))
-    merged_dir = out_dir / "merged"
-    merged_final = trainer.model.merge_and_unload()
-    merged_final.save_pretrained(str(merged_dir))
-    tokenizer.save_pretrained(str(merged_dir))
-    print(f"Saved DPO adapter to {adapter_dir} and ready-to-serve merged model to {merged_dir}")
+    tokenizer.save_pretrained(str(adapter_dir))
+    if dcfg.get("save_merged", False):
+        merged_dir = out_dir / "merged"
+        merged_final = trainer.model.merge_and_unload()
+        merged_final.save_pretrained(str(merged_dir))
+        tokenizer.save_pretrained(str(merged_dir))
+        print(f"Saved DPO adapter to {adapter_dir} and merged model to {merged_dir}")
+    else:
+        print(f"Saved compact DPO adapter to {adapter_dir} (skipped 15 GB merged copy; chain sft+dpo at eval)")
 
 
 if __name__ == "__main__":

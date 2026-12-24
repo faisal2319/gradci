@@ -79,7 +79,7 @@ def build_judge(spec: dict) -> Optional[BaseJudge]:
     if jtype == "local_hf":
         return LocalHFJudge(
             base_model=spec["base_model"],
-            adapter_path=spec.get("adapter_path"),
+            adapter_path=spec.get("adapter_paths") or spec.get("adapter_path"),
         )
     raise ValueError(f"Unknown judge_type: {jtype}")
 

@@ -54,4 +54,7 @@ systems:
   - name: gradci_qwen7b_dpo
     policy_mode: gradci
     judge_type: local_hf
-    base_model: checkpoints/gradci_qwen25_7b_dpo/merged
+    base_model: Qwen/Qwen2.5-7B-Instruct
+    adapter_paths:
+      - checkpoints/gradci_qwen25_7b_sft
+      - checkpoints/gradci_qwen25_7b_dpo/dpo_adapter
