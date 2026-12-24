@@ -16,10 +16,10 @@ systems:
     policy_mode: no_protection
     judge_type: none
 
-  - name: tgci_binary_gpt56_luna
+  - name: tgci_binary_gpt6_luna
     policy_mode: tgci_auto_region
     judge_type: openrouter
-    model: openai/gpt-5.6-luna # Exact frontier judge family from Cao Lab's TG-CI paper
+    model: openai/gpt-6-luna # Binary TG-CI baseline on GPT-6 Luna
     api_key_env: OPENROUTER_API_KEY
 
   - name: tgci_binary_haiku55
