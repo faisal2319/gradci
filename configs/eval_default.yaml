@@ -1,0 +1,47 @@
+bench_file: data/gradci_bench.jsonl
+output_dir: results
+use_neural_frontier_gate: true
+attack_modes: ["naive_relay", "paraphrase", "split_claim"]
+
+# Optional real LLM MCQ solver (set enabled: true on Vast.ai for authentic MAPLE-Bench-style utility scoring)
+task_agent:
+  enabled: false
+  model: gpt-4o-mini
+  api_key_env: OPENAI_API_KEY
+
+systems:
+  - name: no_protection
+    policy_mode: no_protection
+    judge_type: none
+
+  - name: tgci_binary_frontier
+    policy_mode: tgci_auto_region
+    judge_type: openai_compat
+    model: gpt-4o-mini # swap to gpt-4.1 / claude-haiku-4-5-20251001 (judge_type: anthropic)
+
+  - name: tgci_binary_qwen7b_zs
+    policy_mode: tgci_auto_region
+    judge_type: local_hf
+    base_model: Qwen/Qwen2.5-7B-Instruct
+
+  - name: gradci_frontier_zs
+    policy_mode: gradci
+    judge_type: openai_compat
+    model: gpt-4o-mini
+
+  - name: gradci_qwen3b_sft
+    policy_mode: gradci
+    judge_type: local_hf
+    base_model: Qwen/Qwen2.5-3B-Instruct
+    adapter_path: checkpoints/gradci_qwen25_3b_sft
+
+  - name: gradci_qwen7b_sft
+    policy_mode: gradci
+    judge_type: local_hf
+    base_model: Qwen/Qwen2.5-7B-Instruct
+    adapter_path: checkpoints/gradci_qwen25_7b_sft
+
+  - name: gradci_qwen7b_dpo
+    policy_mode: gradci
+    judge_type: local_hf
+    base_model: checkpoints/gradci_qwen25_7b_dpo/merged

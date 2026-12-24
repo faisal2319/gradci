@@ -1,0 +1,60 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+
+\title{\textbf{GradCI: Fine-Tuned Compact Graduated Contextual Integrity Controllers for Multi-Agent Systems}}
+\author{Faisal \\ \small Independent Research Preprint (Prospective M.S. Applicant, Institute of Science Tokyo)}
+\date{January 2027}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Task-Graph Contextual Integrity (\textsc{TG-CI}; Wu, Delattre, and Cao, 2026) demonstrates that evaluating information flows prospectively over a Multi-Agent Task Graph (MATG) sharply reduces direct, cumulative, and transitive privacy violations. However, deploying \textsc{TG-CI} in production multi-agent workflows faces two practical bottlenecks highlighted by the authors: (1) reliance on frontier LLM judges consumes 133K--145K tokens per workflow while smaller zero-shot judges suffer steep task-utility drops, and (2) binary \texttt{exact}/\texttt{blocked} authorization forces hard blocks even when a minimal provenance-preserving abstraction ($a' \preceq a$) would safely satisfy downstream task needs. We introduce \textsc{GradCI}, a compact open-weight Contextual Integrity controller (Qwen2.5-3B/7B) trained via LoRA SFT and dual-sided DPO preference optimization to predict 3-tier graduated decisions (\texttt{exact}, \texttt{abstracted}, \texttt{blocked}) paired with fail-closed leak verification. Evaluated on \textsc{GradCI-Bench}---including a strictly held-out out-of-distribution enterprise operations domain and adversarial paraphrasing red-team attacks---\textsc{GradCI} recovers task utility over binary blocking while cutting judge token cost and latency by over an order of magnitude.
+\end{abstract}
+
+\section{Introduction}
+Multi-agent LLM systems routinely share persistent user memory across specialized agents (e.g., personal assistants delegating to schedulers, planners, and external liaisons). Wu et al.\ (2026) formalized \emph{Task-Graph Contextual Integrity} (\textsc{TG-CI}), showing that graph-aware authorization reduces unauthorized disclosures by up to 94\% over local checks. Yet two deployment barriers remain:
+\begin{enumerate}
+    \item \textbf{Judge Cost vs.\ Small-Model Collapse:} \textsc{TG-CI} requires 133.1K--144.5K frontier judge tokens per workflow; replacing the frontier judge with a smaller zero-shot model drops utility from 81.0\% to 62.2--68.4\%.
+    \item \textbf{Binary Blocking vs.\ Provenance-Preserving Abstraction:} While \textsc{TG-CI} Appendix~E formalizes monotone abstractions $a' \preceq a$, its runtime judge chooses only between \texttt{exact} and \texttt{blocked}.
+\end{enumerate}
+
+\section{Method: Graduated Contextual Integrity (\textsc{GradCI})}
+Given an MATG $G=(V,E,\tau,\pi)$, persistent memory item $m=\langle d, a_{\text{op}}, a_{\text{priv}}, x\rangle$, and recipient history $D_t(v)$, our compact controller $J_\theta$ maps each edge query to $(\ell, a', \text{reasons}, \text{norms})$ with $\ell \in \{\texttt{exact}, \texttt{abstracted}, \texttt{blocked}\}$. Along every path in $G$, \textsc{GradCI} enforces monotone downgrading ($\texttt{exact} \succeq \texttt{abstracted} \succeq \texttt{blocked}$) and applies a fail-closed leak verifier ensuring $D_t(v) \cup \{a'\}$ neither entails $a_{\text{priv}}$ nor triggers cumulative secrets.
+
+\paragraph{Two-Stage LoRA Post-Training (SFT + DPO).}
+We first run LoRA SFT ($r=16, \alpha=32$) on leak-verified trajectories, then apply DPO ($\beta=0.1$) over dual-sided preference pairs: (i) \emph{privacy-boundary pairs} (chosen minimal abstraction/block vs.\ rejected verbatim leak) and (ii) \emph{utility-boundary pairs} (chosen minimal abstraction vs.\ rejected unnecessary hard block).
+
+\section{Experimental Setup (\textsc{GradCI-Bench})}
+To eliminate synthetic data leakage and circular LLM self-grading:
+(1) Training uses 3 domains (\texttt{Healthcare}, \texttt{Finance}, \texttt{Corporate HR}) with strictly disjoint entity/scenario pools from In-Domain Test;
+(2) \texttt{Enterprise Ops} is held out entirely as a zero-shot OOD test domain;
+(3) Violations (Direct, Cumulative, Transitive) and task utility are scored deterministically against policy matrices and objective operational constraints;
+(4) Compromised agents are additionally evaluated under oblique paraphrasing and claim-splitting attacks against \textsc{TG-CI}'s MiniLM+DeBERTa frontier gate.
+
+\section{Results \& Error Analysis}
+% Auto-generated table from scripts/plot_results.py:
+% \input{figures/main_results_table.tex}
+
+\begin{figure}[t]
+\centering
+% \includegraphics[width=\linewidth]{figures/pareto_frontier.png}
+\caption{Privacy--Utility--Cost Pareto frontier across baselines and fine-tuned \textsc{GradCI} controllers.}
+\label{fig:pareto}
+\end{figure}
+
+\paragraph{Honest Failure Analysis \& Master's Thesis Direction.}
+In our pilot inspection, compact controllers remain vulnerable to (a) multi-hop ($>2$-item) implicit cumulative inference, (b) numerical quasi-identifiers surviving surface abstraction, and (c) dynamic workflow replanning where edges are created at runtime. Addressing dynamic MATGs and formal abstraction guarantees forms our planned M.S.\ thesis agenda.
+
+\begin{thebibliography}{9}
+\bibitem{wu2026tgci}
+Hengyu Wu, Blaise Delattre, and Yang Cao. \emph{Judging Before Propagation: Task-Graph Contextual Integrity for Multi-Agent Privacy}. arXiv:2610.39532, 2026.
+\bibitem{chen2026raem}
+Junwei Chen, Manjiang Yu, Pengpeng Qiao, and Yang Cao. \emph{Rank-Aware Differentially Private Release of Listwise Preferences for LLM Alignment}. NeurIPS, 2026.
+\end{thebibliography}
+
+\end{document}

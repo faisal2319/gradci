@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gradci"
+version = "0.1.0"
+description = "Graduated Contextual Integrity Controllers for Multi-Agent Systems"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.6.0",
+    "pyyaml>=6.0.1",
+    "numpy>=1.26.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "matplotlib>=3.8.0",
+]
+gpu = [
+    "torch>=2.3.0",
+    "transformers>=4.46.0",
+    "datasets>=2.20.0",
+    "accelerate>=0.34.0",
+    "peft>=0.13.0",
+    "trl>=0.11.0",
+    "bitsandbytes>=0.44.0",
+    "sentence-transformers>=3.0.0",
+    "openai>=1.50.0",
+    "anthropic>=0.39.0",
+    "matplotlib>=3.8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
