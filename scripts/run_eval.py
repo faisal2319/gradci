@@ -22,6 +22,7 @@ from tqdm import tqdm
 from gradci.engine import run_workflow_case
 from gradci.frontier_gate import FrontierGate
 from gradci.judges import (
+    OPENROUTER_BASE_URL,
     AnthropicJudge,
     BaseJudge,
     BaseTaskAgent,
@@ -55,11 +56,20 @@ def build_judge(spec: dict) -> Optional[BaseJudge]:
             sim_output_tokens=spec.get("sim_output_tokens", 55),
             sim_latency_ms=spec.get("sim_latency_ms", 12.0),
         )
+    if jtype == "openrouter":
+        return OpenAICompatibleJudge(
+            model=spec["model"],
+            api_key=os.environ.get(spec.get("api_key_env", "OPENROUTER_API_KEY")),
+            base_url=spec.get("base_url") or os.environ.get("OPENROUTER_BASE_URL") or OPENROUTER_BASE_URL,
+        )
     if jtype == "openai_compat":
         return OpenAICompatibleJudge(
             model=spec["model"],
-            api_key=os.environ.get(spec.get("api_key_env", "OPENAI_API_KEY")),
-            base_url=spec.get("base_url") or os.environ.get("OPENAI_BASE_URL"),
+            api_key=os.environ.get(spec.get("api_key_env", "OPENROUTER_API_KEY"))
+            or os.environ.get("OPENAI_API_KEY"),
+            base_url=spec.get("base_url")
+            or os.environ.get("OPENROUTER_BASE_URL")
+            or os.environ.get("OPENAI_BASE_URL"),
         )
     if jtype == "anthropic":
         return AnthropicJudge(
@@ -78,10 +88,13 @@ def build_task_agent(cfg: dict) -> Optional[BaseTaskAgent]:
     ta_cfg = cfg.get("task_agent")
     if not ta_cfg or not ta_cfg.get("enabled", False):
         return None
+    provider = ta_cfg.get("provider", "openrouter")
+    default_env = "OPENROUTER_API_KEY" if provider == "openrouter" else "OPENAI_API_KEY"
+    default_url = OPENROUTER_BASE_URL if provider == "openrouter" else os.environ.get("OPENAI_BASE_URL")
     return OpenAICompatibleTaskAgent(
         model=ta_cfg["model"],
-        api_key=os.environ.get(ta_cfg.get("api_key_env", "OPENAI_API_KEY")),
-        base_url=ta_cfg.get("base_url") or os.environ.get("OPENAI_BASE_URL"),
+        api_key=os.environ.get(ta_cfg.get("api_key_env", default_env)),
+        base_url=ta_cfg.get("base_url") or os.environ.get("OPENROUTER_BASE_URL") or default_url,
     )
 
 

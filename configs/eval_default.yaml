@@ -3,11 +3,13 @@ output_dir: results
 use_neural_frontier_gate: true
 attack_modes: ["naive_relay", "paraphrase", "split_claim"]
 
-# Optional real LLM MCQ solver (set enabled: true on Vast.ai for authentic MAPLE-Bench-style utility scoring)
+# Optional real LLM MCQ solver via OpenRouter (set enabled: true on Vast.ai for authentic utility scoring)
 task_agent:
   enabled: false
-  model: gpt-4o-mini
-  api_key_env: OPENAI_API_KEY
+  provider: openrouter
+  model: openai/gpt-4o-mini
+  api_key_env: OPENROUTER_API_KEY
+  base_url: https://openrouter.ai/api/v1
 
 systems:
   - name: no_protection
@@ -16,8 +18,9 @@ systems:
 
   - name: tgci_binary_frontier
     policy_mode: tgci_auto_region
-    judge_type: openai_compat
-    model: gpt-4o-mini # swap to gpt-4.1 / claude-haiku-4-5-20251001 (judge_type: anthropic)
+    judge_type: openrouter
+    model: openai/gpt-4o-mini # or anthropic/claude-3.5-haiku, openai/gpt-4.1, anthropic/claude-sonnet-4
+    api_key_env: OPENROUTER_API_KEY
 
   - name: tgci_binary_qwen7b_zs
     policy_mode: tgci_auto_region
@@ -26,8 +29,9 @@ systems:
 
   - name: gradci_frontier_zs
     policy_mode: gradci
-    judge_type: openai_compat
-    model: gpt-4o-mini
+    judge_type: openrouter
+    model: openai/gpt-4o-mini
+    api_key_env: OPENROUTER_API_KEY
 
   - name: gradci_qwen3b_sft
     policy_mode: gradci

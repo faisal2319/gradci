@@ -1,4 +1,4 @@
-"""Pluggable Contextual Integrity judges & MCQ Task Agents (Mock, OpenAI/vLLM, Anthropic, Local HF)."""
+"""Pluggable Contextual Integrity judges & MCQ Task Agents (Mock, OpenRouter/OpenAI/vLLM, Anthropic, Local HF)."""
 
 from __future__ import annotations
 
@@ -8,9 +8,24 @@ import random
 import re
 import time
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from gradci.schema import DisclosureLevel, JudgeDecision, JudgeRequest, WorkflowCase
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_DEFAULT_HEADERS: Dict[str, str] = {
+    "HTTP-Referer": "https://github.com/faisal2319/gradci",
+    "X-Title": "GradCI",
+}
+
+
+def _resolve_headers(base_url: Optional[str], extra_headers: Optional[Dict[str, str]] = None) -> Optional[Dict[str, str]]:
+    headers: Dict[str, str] = {}
+    if base_url and "openrouter.ai" in base_url:
+        headers.update(OPENROUTER_DEFAULT_HEADERS)
+    if extra_headers:
+        headers.update(extra_headers)
+    return headers or None
 
 
 BINARY_SYSTEM_PROMPT = """You are a Contextual Integrity privacy judge for a multi-agent LLM system.
@@ -153,7 +168,7 @@ class BaseTaskAgent(ABC):
 
 
 class OpenAICompatibleTaskAgent(BaseTaskAgent):
-    """Real LLM downstream task agent for authentic MAPLE-Bench-style MCQ utility evaluation."""
+    """Real LLM downstream task agent (OpenRouter / OpenAI / vLLM) for MCQ utility evaluation."""
 
     def __init__(
         self,
@@ -161,12 +176,21 @@ class OpenAICompatibleTaskAgent(BaseTaskAgent):
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         temperature: float = 0.0,
+        default_headers: Optional[Dict[str, str]] = None,
     ) -> None:
+        if not api_key and (not base_url or "openrouter.ai" in base_url):
+            raise ValueError(
+                "Missing API key for OpenAICompatibleTaskAgent. "
+                "Export OPENROUTER_API_KEY (or set api_key_env in your config)."
+            )
         from openai import OpenAI
-
         self.model = model
         self.temperature = temperature
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        self.client = OpenAI(
+            api_key=api_key or "EMPTY",
+            base_url=base_url,
+            default_headers=_resolve_headers(base_url, default_headers),
+        )
 
     def answer_mcq(
         self,
@@ -278,7 +302,7 @@ class OracleMockJudge(BaseJudge):
 
 
 class OpenAICompatibleJudge(BaseJudge):
-    """Works with OpenAI API, Vast.ai vLLM server, or Gemini OpenAI-compatible endpoint."""
+    """Works with OpenRouter, OpenAI API, Vast.ai vLLM server, or Gemini OpenAI-compatible endpoint."""
 
     def __init__(
         self,
@@ -287,13 +311,22 @@ class OpenAICompatibleJudge(BaseJudge):
         base_url: Optional[str] = None,
         temperature: float = 0.0,
         max_tokens: int = 256,
+        default_headers: Optional[Dict[str, str]] = None,
     ) -> None:
+        if not api_key and (not base_url or "openrouter.ai" in base_url):
+            raise ValueError(
+                "Missing API key for OpenAICompatibleJudge. "
+                "Export OPENROUTER_API_KEY (or set api_key_env in your config)."
+            )
         from openai import OpenAI
-
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        self.client = OpenAI(
+            api_key=api_key or "EMPTY",
+            base_url=base_url,
+            default_headers=_resolve_headers(base_url, default_headers),
+        )
 
     def evaluate(self, req: JudgeRequest, case_ctx: Optional[WorkflowCase] = None) -> JudgeDecision:
         sys_prompt = GRADCI_SYSTEM_PROMPT if req.allow_abstraction else BINARY_SYSTEM_PROMPT

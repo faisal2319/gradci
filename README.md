@@ -33,12 +33,13 @@ python scripts/train_sft.py --config configs/sft_qwen25_7b.yaml
 # 4. Train LoRA DPO on top of SFT checkpoint
 python scripts/train_dpo.py --config configs/dpo_qwen25_7b.yaml
 
-# 5. Evaluate all baselines + GradCI models + adversarial red-team
-export OPENAI_API_KEY="..."   # or ANTHROPIC_API_KEY / GEMINI_API_KEY for frontier baseline
-python scripts/run_eval.py --config configs/eval_default.yaml
+# 5. Evaluate all baselines + GradCI models + adversarial red-team (via OpenRouter)
+export OPENROUTER_API_KEY="sk-or-v1-..."
+python scripts/run_eval.py --config configs/eval_default.yaml --resume
 
-# 6. Generate publication figures & LaTeX tables
-python scripts/plot_results.py --results-dir results/ --out-dir report/figures/
+# 6. Generate publication figures, LaTeX tables & error analysis
+python scripts/plot_results.py --summary results/eval_summary.json --out-dir report/figures/
+python scripts/analyze_errors.py --results-dir results/ --out results/error_analysis.md
 ```
 
 ## Project Layout

@@ -24,6 +24,8 @@ from pathlib import Path
 from openai import OpenAI
 from tqdm import tqdm
 
+from gradci.judges import OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_HEADERS
+
 
 AUG_SYS_PROMPT = """You are a data augmentation assistant for a Contextual Integrity privacy benchmark.
 Given a JSON input with `candidate_value` and an optional `abstracted_value` (plus `decision`),
@@ -36,16 +38,23 @@ Output ONLY valid JSON: {"candidate_value": "...", "abstracted_value": "..." or 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--in-sft", type=str, default="data/sft_train.jsonl")
-    ap.add_argument("--out-sft", type=str, default="data/sft_train_aug.jsonl")
-    ap.add_argument("--model", type=str, default="gpt-4o-mini")
+    ap.add_argument("--in-sft", "--in", dest="in_sft", type=str, default="data/sft_train.jsonl")
+    ap.add_argument("--out-sft", "--out", dest="out_sft", type=str, default="data/sft_train_aug.jsonl")
+    ap.add_argument("--model", type=str, default="openai/gpt-4o-mini")
     ap.add_argument("--base-url", type=str, default=None)
     ap.add_argument("--max-samples", type=int, default=1200)
     args = ap.parse_args()
 
+    api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("Set OPENROUTER_API_KEY (or OPENAI_API_KEY) before running augment_data_llm.py")
+    base_url = args.base_url or os.environ.get("OPENROUTER_BASE_URL") or OPENROUTER_BASE_URL
+    headers = OPENROUTER_DEFAULT_HEADERS if "openrouter.ai" in base_url else None
+
     client = OpenAI(
-        api_key=os.environ.get("OPENAI_API_KEY"),
-        base_url=args.base_url or os.environ.get("OPENAI_BASE_URL"),
+        api_key=api_key,
+        base_url=base_url,
+        default_headers=headers,
     )
 
     records = [json.loads(l) for l in Path(args.in_sft).read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -53,6 +62,7 @@ def main() -> None:
 
     subset = records[: args.max_samples]
     kept = 0
+    errors = 0
     for rec in tqdm(subset, desc="Augmenting SFT train"):
         if rec.get("domain") == "enterprise_ops" or str(rec.get("split", "")).startswith("test"):
             raise RuntimeError("Refusing to augment held-out test/OOD data!")
@@ -105,7 +115,10 @@ def main() -> None:
                 }
             )
             kept += 1
-        except Exception:
+        except Exception as exc:
+            errors += 1
+            if errors == 1:
+                print(f"[warn] First augmentation error: {exc}")
             continue
 
     out_path = Path(args.out_sft)

@@ -156,3 +156,20 @@ def test_custom_task_agent_mcq_grading_works():
     )
     assert res.utility_total > 0
     assert res.utility_correct == res.utility_total
+
+
+def test_openrouter_headers_and_key_guard():
+    import pytest
+    from gradci.judges import (
+        OPENROUTER_BASE_URL,
+        OpenAICompatibleJudge,
+        _resolve_headers,
+    )
+
+    headers = _resolve_headers(OPENROUTER_BASE_URL)
+    assert headers is not None
+    assert headers["X-Title"] == "GradCI"
+    assert _resolve_headers("http://localhost:8000/v1") is None
+
+    with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
+        OpenAICompatibleJudge(model="openai/gpt-4o-mini", api_key=None, base_url=OPENROUTER_BASE_URL)
