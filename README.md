@@ -2,6 +2,11 @@
 
 Compact open-weight LLM controllers (`Qwen2.5-3B/7B-Instruct`) trained via completion-only **LoRA SFT + dual-sided DPO** to operationalize **3-tier provenance-preserving graduated disclosure (`EXACT` / `ABSTRACTED` / `BLOCKED`)** over Multi-Agent Task Graphs (MATGs) — extending *Task-Graph Contextual Integrity (`TG-CI`, Wu, Delattre & Cao, Oct 2026, arXiv:2610.39532)*.
 
+## Pretrained LoRA Weights (Hugging Face Hub)
+- **Flagship (`GradCI-7B-DPO`):** [Faisal2319/gradci-qwen2.5-7b-dpo](https://huggingface.co/Faisal2319/gradci-qwen2.5-7b-dpo) *(chain on top of Stage-1 SFT)*
+- **Stage-1 SFT (`GradCI-7B-SFT`):** [Faisal2319/gradci-qwen2.5-7b-sft](https://huggingface.co/Faisal2319/gradci-qwen2.5-7b-sft)
+- **Scaling Baseline (`GradCI-3B-SFT`):** [Faisal2319/gradci-qwen2.5-3b-sft](https://huggingface.co/Faisal2319/gradci-qwen2.5-3b-sft)
+
 ---
 
 ## Key Results (`GradCI-Bench`: 55 Unique Workflows × 10 Domains, Paraphrase Attack)
@@ -64,4 +69,5 @@ python scripts/analyze_errors.py --results-dir results --out results/error_analy
 - `scripts/` — OpenRouter 10-domain dataset synthesizer, TRL SFT/DPO trainers, resumable benchmark runner, plotting, and error miner
 - `configs/` — YAML configs for 3B/7B SFT, 7B DPO, and full 8-system evaluation
 - `data/` — Committed 10-domain dataset (`3,808` SFT train, `5,216` DPO pairs, `55` unique test workflows across 8 ID + 2 unseen OOD domains)
-- `report/` — 4-page LaTeX technical report (`gradci_report.tex`) and publication figures (`report/figures/`)
+- `report/figures/` — Evaluation figures (`pareto_frontier.png`, `ood_generalization.png`, `violation_decomposition.png`) and summary table
+- `results/` — `eval_summary.json` and automated `error_analysis.md`
