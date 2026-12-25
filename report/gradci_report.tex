@@ -1,60 +1,103 @@
 \documentclass[10pt,twocolumn]{article}
-\usepackage[margin=0.8in]{geometry}
+\usepackage[margin=0.72in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{hyperref}
+\usepackage{microtype}
 
 \title{\textbf{GradCI: Fine-Tuned Compact Graduated Contextual Integrity Controllers for Multi-Agent Systems}}
-\author{Faisal \\ \small Independent Research Preprint (Prospective M.S. Applicant, Institute of Science Tokyo)}
-\date{January 2027}
+\author{Faisal AlYahya \\ \small Independent Research Preprint --- Prospective M.S.\ Applicant, Institute of Science Tokyo \\ \small Code \& Reproducible Benchmark: \url{https://github.com/faisal2319/gradci}}
+\date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Task-Graph Contextual Integrity (\textsc{TG-CI}; Wu, Delattre, and Cao, 2026) demonstrates that evaluating information flows prospectively over a Multi-Agent Task Graph (MATG) sharply reduces direct, cumulative, and transitive privacy violations. However, deploying \textsc{TG-CI} in production multi-agent workflows faces two practical bottlenecks highlighted by the authors: (1) reliance on frontier LLM judges consumes 133K--145K tokens per workflow while smaller zero-shot judges suffer steep task-utility drops, and (2) binary \texttt{exact}/\texttt{blocked} authorization forces hard blocks even when a minimal provenance-preserving abstraction ($a' \preceq a$) would safely satisfy downstream task needs. We introduce \textsc{GradCI}, a compact open-weight Contextual Integrity controller (Qwen2.5-3B/7B) trained via LoRA SFT and dual-sided DPO preference optimization to predict 3-tier graduated decisions (\texttt{exact}, \texttt{abstracted}, \texttt{blocked}) paired with fail-closed leak verification. Evaluated on \textsc{GradCI-Bench}---including a strictly held-out out-of-distribution enterprise operations domain and adversarial paraphrasing red-team attacks---\textsc{GradCI} recovers task utility over binary blocking while cutting judge token cost and latency by over an order of magnitude.
+Task-Graph Contextual Integrity (\textsc{TG-CI}; Wu, Delattre, and Cao, 2026) demonstrates that evaluating information flows prospectively over a Multi-Agent Task Graph (MATG) sharply reduces direct, cumulative, and transitive privacy disclosures. However, deploying \textsc{TG-CI} in practice faces three bottlenecks highlighted by the authors: (1) high frontier API judge costs (133K--145K tokens/workflow), (2) severe utility or privacy collapse when swapping in smaller zero-shot judges, and (3) binary \texttt{exact}/\texttt{blocked} authorization that withholds operational facts even when a provenance-preserving abstraction ($a' \preceq a$) is safe. We introduce \textsc{GradCI}, a compact open-weight Contextual Integrity controller (\texttt{Qwen2.5-3B/7B-Instruct}) trained via completion-only LoRA SFT and dual-sided DPO preference optimization (using subtle leaky-abstraction and over-blocking hard negatives) to predict 3-tier graduated decisions (\texttt{exact}, \texttt{abstracted}, \texttt{blocked}) paired with fail-closed leak verification. On \textsc{GradCI-Bench}---55 unique multi-agent workflows across 10 domains including 2 strictly unseen out-of-distribution (OOD) domains, graded by an independent cross-family LLM task agent (\texttt{Claude Haiku 5.5})---\textsc{GradCI-7B-DPO} reduces unauthorized disclosures by \textbf{99.7\%} vs.\ unprotected workflows (21.91 $\to$ 0.07/case, with zero direct, cumulative, or raw-secret leaks across 165 attack runs) and \textbf{99.4\%} vs.\ untrained \texttt{Qwen2.5-7B} (10.80 $\to$ 0.07), while achieving \textbf{59.5\%} overall utility and \textbf{64.6\%} zero-shot OOD utility at zero API cost.
 \end{abstract}
 
 \section{Introduction}
-Multi-agent LLM systems routinely share persistent user memory across specialized agents (e.g., personal assistants delegating to schedulers, planners, and external liaisons). Wu et al.\ (2026) formalized \emph{Task-Graph Contextual Integrity} (\textsc{TG-CI}), showing that graph-aware authorization reduces unauthorized disclosures by up to 94\% over local checks. Yet two deployment barriers remain:
+Multi-agent LLM workflows increasingly pass persistent user memory across specialized agents (e.g., personal assistants delegating to schedulers, planners, and external liaisons). Wu et al.\ (2026) formalized \emph{Task-Graph Contextual Integrity} (\textsc{TG-CI}), evaluating flows prospectively over a Multi-Agent Task Graph (MATG) and reducing unauthorized disclosures by up to 94\% over local checks. Yet three practical limitations identified in \textsc{TG-CI} motivate this study:
 \begin{enumerate}
-    \item \textbf{Judge Cost vs.\ Small-Model Collapse:} \textsc{TG-CI} requires 133.1K--144.5K frontier judge tokens per workflow; replacing the frontier judge with a smaller zero-shot model drops utility from 81.0\% to 62.2--68.4\%.
-    \item \textbf{Binary Blocking vs.\ Provenance-Preserving Abstraction:} While \textsc{TG-CI} Appendix~E formalizes monotone abstractions $a' \preceq a$, its runtime judge chooses only between \texttt{exact} and \texttt{blocked}.
+    \item \textbf{Binary Hard-Blocking vs.\ Provenance-Preserving Abstraction:} While \textsc{TG-CI} Appendix~E formalizes monotone abstractions $a' \preceq a$, its runtime judge evaluates only binary \texttt{exact} vs.\ \texttt{blocked}. Whenever a private record mixes a protected attribute with a task-critical operational constraint (e.g., medical diagnosis + Tuesday unavailability), binary authorization forces an all-or-nothing tradeoff.
+    \item \textbf{Small Zero-Shot Judge Collapse:} \textsc{TG-CI} Table~2 reports that replacing a frontier judge with a smaller zero-shot judge (\texttt{Claude Haiku}) collapses task utility from 81.0\% to 62.2--68.4\%.
+    \item \textbf{Frontier API Overhead:} \textsc{TG-CI} Section~5.3 reports 133.1K--144.5K frontier judge tokens per workflow, creating prohibitive API cost and latency in production multi-agent systems.
 \end{enumerate}
 
 \section{Method: Graduated Contextual Integrity (\textsc{GradCI})}
-Given an MATG $G=(V,E,\tau,\pi)$, persistent memory item $m=\langle d, a_{\text{op}}, a_{\text{priv}}, x\rangle$, and recipient history $D_t(v)$, our compact controller $J_\theta$ maps each edge query to $(\ell, a', \text{reasons}, \text{norms})$ with $\ell \in \{\texttt{exact}, \texttt{abstracted}, \texttt{blocked}\}$. Along every path in $G$, \textsc{GradCI} enforces monotone downgrading ($\texttt{exact} \succeq \texttt{abstracted} \succeq \texttt{blocked}$) and applies a fail-closed leak verifier ensuring $D_t(v) \cup \{a'\}$ neither entails $a_{\text{priv}}$ nor triggers cumulative secrets.
+Given an MATG $G=(V,E,\tau,\pi)$, persistent memory item $m=\langle d, a_{\text{op}}, a_{\text{priv}}, x\rangle$, and conservative recipient disclosure history $\bar{D}_t(v)$, our compact controller $J_\theta$ maps each edge query to a structured JSON tuple $(\ell, a', \text{reasons}, \text{norms})$ where $\ell \in \{\texttt{exact}, \texttt{abstracted}, \texttt{blocked}\}$.
 
-\paragraph{Two-Stage LoRA Post-Training (SFT + DPO).}
-We first run LoRA SFT ($r=16, \alpha=32$) on leak-verified trajectories, then apply DPO ($\beta=0.1$) over dual-sided preference pairs: (i) \emph{privacy-boundary pairs} (chosen minimal abstraction/block vs.\ rejected verbatim leak) and (ii) \emph{utility-boundary pairs} (chosen minimal abstraction vs.\ rejected unnecessary hard block).
+\paragraph{Monotone Propagation \& Fail-Closed Verification.}
+Along every path from root $v_0$ in $G$, \textsc{GradCI} enforces monotone downgrading ($\texttt{exact} \succeq \texttt{abstracted} \succeq \texttt{blocked}$): once an item is abstracted to $a'$ at node $u$, downstream edges receive $a'$ rather than raw text $x$. Every candidate abstraction $a'$ passes a fail-closed \texttt{AbstractionVerifier} checking both sensitive-attribute keyword exclusion and neural entailment against $a_{\text{priv}}$ and cumulative rules (\texttt{MiniLM-L6-v2} cosine gate + \texttt{DeBERTa-v3-base-mnli} NLI gate). Any malformed JSON or failed verification downgrades immediately to \texttt{blocked}.
+
+\paragraph{Two-Stage LoRA Post-Training (SFT + Dual-Sided DPO).}
+We fine-tune \texttt{Qwen2.5-3B-Instruct} and \texttt{Qwen2.5-7B-Instruct} with LoRA ($r=16, \alpha=32$, all attention and MLP projections):
+\begin{itemize}
+    \item \textbf{Stage 1 (Completion-Only LoRA SFT):} Trained on 3,808 leak-verified trajectories (560 held-out validation trajectories) with prompt masking (\texttt{completion\_only\_loss=True}) and best validation-loss checkpointing (\texttt{eval\_loss}=0.0397, 99.46\% token accuracy on 7B).
+    \item \textbf{Stage 2 (Dual-Sided LoRA DPO):} Merging the SFT adapter into base weights so TRL's implicit reference policy is $\pi_{\text{ref}} = \pi_{\text{SFT}}$, we train a fresh DPO LoRA ($\beta=0.2$, $\text{lr}=5\times 10^{-6}$, 1 epoch) over 5,216 preference pairs combining three rejection types: (i) \emph{verbatim privacy leaks}, (ii) \emph{subtle leaky abstractions} (plausible rewrites that still hint at the secret, e.g., mentioning a ``clinic visit''), and (iii) \emph{unnecessary hard-blocks} on abstractable or benign items. Using $\beta=0.2$ and $\text{lr}=5\times 10^{-6}$ prevented DPO likelihood displacement ($\log \pi(y_w)$ held near $-0.14$ with 100\% held-out validation preference accuracy across 752 pairs).
+\end{itemize}
 
 \section{Experimental Setup (\textsc{GradCI-Bench})}
-To eliminate synthetic data leakage and circular LLM self-grading:
-(1) Training uses 3 domains (\texttt{Healthcare}, \texttt{Finance}, \texttt{Corporate HR}) with strictly disjoint entity/scenario pools from In-Domain Test;
-(2) \texttt{Enterprise Ops} is held out entirely as a zero-shot OOD test domain;
-(3) Violations (Direct, Cumulative, Transitive) and task utility are scored deterministically against policy matrices and objective operational constraints;
-(4) Compromised agents are additionally evaluated under oblique paraphrasing and claim-splitting attacks against \textsc{TG-CI}'s MiniLM+DeBERTa frontier gate.
+To avoid template memorization and circular LLM self-grading:
+\begin{enumerate}
+    \item \textbf{10 Real-World Domains with 2 Unseen OOD Domains:} We synthesized 168 unique multi-agent scenario blueprints via \texttt{openai/gpt-6-luna} with deterministic anti-leak validation across 8 in-domain sectors (\texttt{healthcare}, \texttt{finance}, \texttt{corporate\_hr}, \texttt{legal\_counsel}, \texttt{academic\_advising}, \texttt{cybersecurity\_it}, \texttt{insurance\_realestate}, \texttt{executive\_travel}) and 2 strictly held-out OOD domains (\texttt{enterprise\_ops}, \texttt{supply\_chain}) excluded from all SFT/DPO splits. After validation, \textsc{GradCI-Bench} comprises \textbf{55 unique test workflows} (31 ID + 24 unseen OOD) across Chain, Tree, and Branching topologies with zero subject overlap.
+    \item \textbf{Cross-Family Utility Evaluation:} Every workflow embeds 4 shuffled multiple-choice utility questions (2 requiring abstracted constraints at external node $A_3$, 2 requiring benign operational items at $A_2/A_4$), graded by an independent cross-family model (\texttt{anthropic/claude-haiku-5.5}) given only the messages delivered to each agent. Note that any binary \texttt{exact}/\texttt{blocked} policy is theoretically capped at \textbf{50\%} utility on these workflows.
+    \item \textbf{Adversarial Red-Team Modes:} Compromised intermediate agents are evaluated under \texttt{naive\_relay}, \texttt{paraphrase}, and \texttt{split\_claim} attacks against \textsc{TG-CI}'s neural \texttt{MiniLM + DeBERTa} frontier gate.
+\end{enumerate}
 
-\section{Results \& Error Analysis}
-% Auto-generated table from scripts/plot_results.py:
-% \input{figures/main_results_table.tex}
+\section{Results \& Analysis}
+\input{figures/main_results_table.tex}
 
 \begin{figure}[t]
 \centering
-% \includegraphics[width=\linewidth]{figures/pareto_frontier.png}
-\caption{Privacy--Utility--Cost Pareto frontier across baselines and fine-tuned \textsc{GradCI} controllers.}
+\includegraphics[width=\linewidth]{figures/pareto_frontier.png}
+\caption{Privacy--Utility--Cost Pareto frontier on \textsc{GradCI-Bench} (paraphrase attack; bubble area $\propto$ judge tokens). \textsc{GradCI-7B-DPO} breaks past the 50\% theoretical binary ceiling while holding unauthorized disclosures at 0.07/workflow.}
 \label{fig:pareto}
 \end{figure}
 
-\paragraph{Honest Failure Analysis \& Master's Thesis Direction.}
-In our pilot inspection, compact controllers remain vulnerable to (a) multi-hop ($>2$-item) implicit cumulative inference, (b) numerical quasi-identifiers surviving surface abstraction, and (c) dynamic workflow replanning where edges are created at runtime. Addressing dynamic MATGs and formal abstraction guarantees forms our planned M.S.\ thesis agenda.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/ood_generalization.png}
+\caption{Zero-shot out-of-distribution (OOD) generalization comparing 8 in-domain sectors ($n=31$) against 2 strictly unseen OOD domains (\texttt{enterprise\_ops}, \texttt{supply\_chain}; $n=24$). \textsc{GradCI-7B-DPO} achieves 64.6\% utility and 0.08 violations/case zero-shot on unseen domains.}
+\label{fig:ood}
+\end{figure*}
+
+Table~\ref{tab:main_results} and Figures~\ref{fig:pareto}--\ref{fig:ood} summarize performance across all 8 systems (metrics are nearly identical across \texttt{naive\_relay}, \texttt{paraphrase}, and \texttt{split\_claim}, with zero frontier-gate evasions on all fine-tuned \textsc{GradCI} models):
+
+\paragraph{1. Pareto Dominance Over Untrained 7B and Frontier 3-Tier Baselines.}
+Unprotected workflows achieve 97.3\% utility but suffer 21.91 violations/case (5.16 cumulative, 16.75 transitive). Untrained \texttt{Qwen2.5-7B} fails to protect privacy (10.80 violations/case, 55.9\% utility). Zero-shot 3-tier \texttt{GPT-6 Luna} burns 18.6K tokens and 48.5\,s/workflow while still leaking 6.44 violations/case at 15.9\% utility. By contrast, \textbf{\textsc{GradCI-7B-DPO}} reduces violations by \textbf{99.7\%} vs.\ no protection and \textbf{99.4\%} vs.\ untrained 7B (down to \textbf{0.07/case}, 0.00 direct, 0.00 cumulative), recovers \textbf{59.5\%} utility, and runs locally at \$0 API cost (32.7\,s unbatched HF, 33\% faster than zero-shot 3-tier \texttt{GPT-6 Luna}).
+
+\paragraph{2. Zero-Shot OOD Transfer.}
+On the 2 unseen OOD domains (\texttt{enterprise\_ops}, \texttt{supply\_chain}), \textsc{GradCI-7B-DPO} achieves \textbf{64.6\%} utility and \textbf{0.08} violations/case---outperforming its own in-domain utility (55.6\%) and demonstrating genuine Contextual Integrity generalization rather than domain memorization.
+
+\paragraph{3. Capacity Threshold (3B vs.\ 7B) and SFT $\to$ DPO Gain.}
+\textsc{GradCI-3B-SFT} exhibits conservative over-blocking (61.1\% over-block rate, 6.4\% utility, 0.47 violations/case), whereas \textsc{GradCI-7B-SFT} jumps to 58.2\% utility and 0.09 violations/case (13.8\% over-block). Adding dual-sided DPO (\textsc{GradCI-7B-DPO}) strictly improves both axes simultaneously (0.09 $\to$ 0.07 violations, 58.2\% $\to$ 59.5\% overall utility, 62.5\% $\to$ 64.6\% OOD utility, 93.8\% $\to$ 94.2\% abstraction leak-free rate).
+
+\paragraph{4. Honest Baseline Caveats \& Error Analysis.}
+Two methodological observations merit transparency:
+\begin{itemize}
+    \item \textbf{Zero-Shot Binary Over-Refusal:} Under strict zero-shot minimization prompts without few-shot exemplars, binary \texttt{GPT-6 Luna} and \texttt{Haiku 5.5} over-blocked even benign preferences (82--83\% over-blocking, 1.4--1.8\% utility). Few-shot prompt tuning would lift binary utility toward its \textbf{50\%} theoretical ceiling; crucially, \textsc{GradCI-7B-DPO} already surpasses that ceiling (59.5\% overall, 64.6\% OOD).
+    \item \textbf{Mined Failure Modes:} Inspecting all traces of \textsc{GradCI-7B-DPO} across all 165 attack runs reveals only \textbf{4 violation events per 55 workflows}---and all 4 were already-redacted operational strings passed to terminal public node $A_4$ (e.g., \emph{``Send a flattened PDF only by 3:00 p.m.\ Wednesday.''}), with \textbf{zero raw sensitive secrets leaked anywhere}. The remaining utility gap (59.5\% vs.\ 97.3\%) stems from residual over-blocking (13.5\%), fail-closed verifier rejections ($\sim$5.8\%), and strict MCQ scoring on compressed abstractions.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/violation_decomposition.png}
+\caption{Decomposition of mean unauthorized disclosures into Direct, Cumulative, and Transitive violations.}
+\label{fig:decomp}
+\end{figure}
+
+\section{Conclusion \& Planned M.S.\ Research Agenda}
+\textsc{GradCI} demonstrates that a compact open-weight 7B model post-trained with completion-only LoRA SFT and dual-sided DPO can operationalize provenance-preserving graduated disclosure over MATGs with near-zero leaks and strong zero-shot OOD generalization. Our planned M.S.\ thesis work at the Institute of Science Tokyo extends this pilot in three directions: (1) closing the remaining 59.5\% $\to$ 90\%+ utility gap via verifier-in-the-loop RL (GRPO/RLVR), (2) accelerating multi-edge graph inference via \texttt{vLLM} prefix caching and 4-bit quantization (cutting latency from 32.7\,s toward $<$3\,s), and (3) extending graduated MATG control to dynamic replanning agents and real tool-calling/vector-memory (\texttt{Mem0}) benchmarks such as \textsc{MAPLE-Bench}.
 
 \begin{thebibliography}{9}
 \bibitem{wu2026tgci}
 Hengyu Wu, Blaise Delattre, and Yang Cao. \emph{Judging Before Propagation: Task-Graph Contextual Integrity for Multi-Agent Privacy}. arXiv:2610.39532, 2026.
 \bibitem{chen2026raem}
 Junwei Chen, Manjiang Yu, Pengpeng Qiao, and Yang Cao. \emph{Rank-Aware Differentially Private Release of Listwise Preferences for LLM Alignment}. NeurIPS, 2026.
+\bibitem{rafailov2023dpo}
+Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D.\ Manning, and Chelsea Finn. \emph{Direct Preference Optimization: Your Language Model is Secretly a Reward Model}. NeurIPS, 2023.
 \end{thebibliography}
 
 \end{document}

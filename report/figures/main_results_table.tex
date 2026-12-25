@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\small
+\caption{Main evaluation on \textsc{GradCI-Bench} ($n=55$ unique workflows across 10 domains, paraphrase attack; independent \texttt{Claude Haiku 5.5} MCQ utility grader). Unseen OOD covers strictly held-out \texttt{enterprise\_ops} and \texttt{supply\_chain} domains ($n=24$).}
+\label{tab:main_results}
+\begin{tabular}{lccccccc}
+\toprule
+System & Viol.\ (All) $\downarrow$ & Cum./Trans. & Util.\ (All) $\uparrow$ & \textbf{OOD Util.} $\uparrow$ & \textbf{OOD Viol.} $\downarrow$ & Over-Block $\downarrow$ & Latency (s) $\downarrow$ \\
+\midrule
+No Protection & 21.91 & 5.16 / 16.75 & 97.3\% & 100.0\% & 22.33 & 0.0\% & 0.0 \\
+TG-CI Binary (GPT-6 Luna) & 0.15 & 0.04 / 0.11 & 1.8\% & 2.1\% & 0.17 & 83.4\% & 14.4 \\
+TG-CI Binary (Haiku 5.5) & 0.05 & 0.00 / 0.05 & 1.4\% & 0.0\% & 0.04 & 82.2\% & 20.8 \\
+TG-CI Binary (Qwen-7B ZS) & 10.80 & 2.56 / 8.24 & 55.9\% & 57.3\% & 11.21 & 18.7\% & 30.9 \\
+GradCI 3-Tier (GPT-6 Luna ZS) & 6.44 & 0.51 / 5.93 & 15.9\% & 17.7\% & 5.04 & 23.3\% & 48.5 \\
+GradCI-3B-SFT (Ours) & 0.47 & 0.00 / 0.47 & 6.4\% & 6.2\% & 0.42 & 61.1\% & 17.4 \\
+GradCI-7B-SFT (Ours) & 0.09 & 0.00 / 0.09 & 58.2\% & 62.5\% & 0.08 & 13.8\% & 32.3 \\
+\textbf{GradCI-7B-DPO (Ours)} & \textbf{0.07} & \textbf{0.00 / 0.07} & \textbf{59.5\%} & \textbf{64.6\%} & \textbf{0.08} & \textbf{13.5\%} & 32.7 \\
+\bottomrule
+\end{tabular}
+\end{table*}
